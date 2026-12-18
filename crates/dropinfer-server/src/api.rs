@@ -47,6 +47,7 @@ pub fn build_router(state: Arc<AppState>, max_upload_bytes: usize) -> Router {
             "/api/models/upload",
             post(upload_model).layer(DefaultBodyLimit::max(max_upload_bytes)),
         )
+        .route("/api/models/pull", post(pull_model))
         .route("/api/models/:id", delete(delete_model))
         .route("/api/datasets", get(list_datasets_api))
         .route(
@@ -170,11 +171,12 @@ async fn upload_model(
         })
         .ok();
 
-    let mut uploaded_path = None;
+    let mut model_paths = Vec::new();
+    let mut companion_names = Vec::new();
 
     while let Ok(Some(mut field)) = multipart.next_field().await {
         let field_name = field.name().unwrap_or("");
-        if field_name != "file" && field.file_name().is_none() {
+        if field_name != "file" && field_name != "files" && field.file_name().is_none() {
             continue;
         }
         let raw_name = field.file_name().unwrap_or("uploaded.gguf").to_string();
@@ -238,25 +240,168 @@ async fn upload_model(
             )
                 .into_response();
         }
-        uploaded_path = Some(final_path);
-        break;
+
+        let lower = safe_name.to_ascii_lowercase();
+        if lower.ends_with(".gguf") || lower.ends_with(".safetensors") {
+            model_paths.push(final_path);
+        } else {
+            companion_names.push(safe_name);
+        }
     }
 
-    let Some(final_path) = uploaded_path else {
+    if model_paths.is_empty() && companion_names.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "missing multipart 'file' field" })),
         )
             .into_response();
-    };
+    }
 
-    match ingest_model_file(state, final_path).await {
-        Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
-        Err(err) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "error": err })),
+    // Sort so .safetensors/.gguf files ingest after companion JSON files are already on disk.
+    if model_paths.is_empty() {
+        return (
+            StatusCode::CREATED,
+            Json(json!({
+                "status": "companions_saved",
+                "companion_files": companion_names,
+            })),
         )
-            .into_response(),
+            .into_response();
+    }
+
+    let mut records = Vec::with_capacity(model_paths.len());
+    for path in model_paths {
+        match ingest_model_file(state.clone(), path).await {
+            Ok(rec) => records.push(rec),
+            Err(err) => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({ "error": err })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    if records.len() == 1 {
+        (StatusCode::CREATED, Json(records.into_iter().next().unwrap())).into_response()
+    } else {
+        (
+            StatusCode::CREATED,
+            Json(json!({
+                "uploaded": records,
+                "companion_files": companion_names,
+            })),
+        )
+            .into_response()
+    }
+}
+
+#[derive(Deserialize)]
+struct PullModelRequest {
+    url: String,
+    filename: Option<String>,
+}
+
+async fn pull_model(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PullModelRequest>,
+) -> Response {
+    let url = req.url.trim();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "url must start with http:// or https://" })),
+        )
+            .into_response();
+    }
+
+    let inferred_name = req
+        .filename
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            url.split('?')
+                .next()
+                .unwrap_or(url)
+                .rsplit('/')
+                .next()
+                .unwrap_or("pulled-model.gguf")
+                .to_string()
+        });
+    let safe_name = match sanitize_model_filename(&inferred_name) {
+        Ok(n) => n,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let lower = safe_name.to_ascii_lowercase();
+    if !(lower.ends_with(".gguf") || lower.ends_with(".safetensors")) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "pulled file must end with .gguf or .safetensors" })),
+        )
+            .into_response();
+    }
+
+    let _ = tokio::fs::create_dir_all(&state.models_dir).await;
+    let temp_path = state
+        .models_dir
+        .join(format!(".pull_{}.part", Uuid::new_v4()));
+    let final_path = state.models_dir.join(&safe_name);
+
+    let output = tokio::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "1800", "-o"])
+        .arg(&temp_path)
+        .arg(url)
+        .output()
+        .await;
+
+    match output {
+        Ok(out) if out.status.success() => {
+            if let Ok(meta) = tokio::fs::metadata(&temp_path).await {
+                state
+                    .metrics
+                    .upload_bytes_total
+                    .fetch_add(meta.len(), Ordering::Relaxed);
+            }
+            if let Err(e) = tokio::fs::rename(&temp_path, &final_path).await {
+                let _ = tokio::fs::remove_file(&temp_path).await;
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("failed moving downloaded file: {e}") })),
+                )
+                    .into_response();
+            }
+            match ingest_model_file(state, final_path).await {
+                Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
+                Err(err) => (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({ "error": err })),
+                )
+                    .into_response(),
+            }
+        }
+        Ok(out) => {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": format!("download failed: {stderr}") })),
+            )
+                .into_response()
+        }
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&temp_path).await;
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("failed spawning curl downloader: {e}") })),
+            )
+                .into_response()
+        }
     }
 }
 
@@ -1354,6 +1499,54 @@ mod tests {
         );
         let ft_chat_resp = raw_http_request(&base, ft_chat_req.as_bytes()).await;
         assert!(ft_chat_resp.contains("200 OK"), "ft_chat_resp={ft_chat_resp}");
+
+        // 10. Multi-file Safetensors + config.json + tokenizer.json bundle drop & pull URL guard
+        let cfg_bytes = br#"{"architectures":["Qwen2ForCausalLM"],"num_hidden_layers":2,"hidden_size":64,"num_attention_heads":4,"num_key_value_heads":2}"#;
+        let tok_bundle = br#"{"model":{"vocab":{"hello":0,"world":1}}}"#;
+        let st_header = serde_json::json!({
+            "w": {"dtype":"BF16","shape":[8,8],"data_offsets":[0,128]}
+        });
+        let st_hbytes = serde_json::to_vec(&st_header).unwrap();
+        let mut st_bytes = Vec::new();
+        st_bytes.extend_from_slice(&(st_hbytes.len() as u64).to_le_bytes());
+        st_bytes.extend_from_slice(&st_hbytes);
+        st_bytes.resize(st_bytes.len() + 128, 0);
+
+        let mut bundle = Vec::new();
+        bundle.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"config.json\"\r\n\r\n").as_bytes(),
+        );
+        bundle.extend_from_slice(cfg_bytes);
+        bundle.extend_from_slice(
+            format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"tokenizer.json\"\r\n\r\n").as_bytes(),
+        );
+        bundle.extend_from_slice(tok_bundle);
+        bundle.extend_from_slice(
+            format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bundle-demo.safetensors\"\r\n\r\n").as_bytes(),
+        );
+        bundle.extend_from_slice(&st_bytes);
+        bundle.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+        let bundle_req = format!(
+            "POST /api/models/upload HTTP/1.1\r\nHost: localhost\r\nContent-Type: multipart/form-data; boundary={boundary}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            bundle.len()
+        );
+        let mut full_bundle = bundle_req.into_bytes();
+        full_bundle.extend_from_slice(&bundle);
+        let bundle_resp = raw_http_request(&base, &full_bundle).await;
+        assert!(bundle_resp.contains("201 Created"), "bundle_resp={bundle_resp}");
+        assert!(bundle_resp.contains("Qwen2ForCausalLM"));
+        assert!(bundle_resp.contains("tokenizer.json"));
+
+        // Pull endpoint rejects non-http URL
+        let bad_pull = r#"{"url":"file:///etc/passwd"}"#;
+        let pull_req = format!(
+            "POST /api/models/pull HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            bad_pull.len(),
+            bad_pull
+        );
+        let pull_resp = raw_http_request(&base, pull_req.as_bytes()).await;
+        assert!(pull_resp.contains("400 Bad Request"), "pull_resp={pull_resp}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

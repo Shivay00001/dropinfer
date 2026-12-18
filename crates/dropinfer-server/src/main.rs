@@ -33,7 +33,7 @@ use crate::watcher::{run_datasets_watcher, run_models_watcher};
 )]
 struct Cli {
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand)]
@@ -75,8 +75,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let cli = Cli::parse();
+    let command = cli.command.unwrap_or(Commands::Serve {
+        host: "127.0.0.1".to_string(),
+        port: 8080,
+        models_dir: PathBuf::from("./models"),
+        datasets_dir: PathBuf::from("./datasets"),
+        adapters_dir: PathBuf::from("./adapters"),
+        max_upload_mb: 32768,
+    });
 
-    match cli.command {
+    match command {
         Commands::Inspect { path } => {
             let hw = HardwareProfile::detect();
             let meta = inspect_model_file(&path)?;
@@ -211,7 +219,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let app = build_router(state.clone(), max_upload_bytes);
             let bind_addr = format!("{host}:{port}");
             let listener = TcpListener::bind(&bind_addr).await?;
-            info!("DropInfer listening on http://{bind_addr} (models_dir={})", models_dir.display());
+            let actual_addr = listener.local_addr()?;
+            println!(
+                "\n  DropInfer is LIVE! (Zero-Config Model Host & Fine-Tuning Studio)\n  \
+                   Web Console : http://{actual_addr}/\n  \
+                   OpenAI API  : http://{actual_addr}/v1/chat/completions\n  \
+                   Drop Models : {}\n  \
+                   Drop Data   : {}\n  \
+                   Evaluator   : dropinfer eval\n",
+                models_dir.display(),
+                datasets_dir.display()
+            );
+            info!("DropInfer listening on http://{actual_addr}");
 
             axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown_signal(state))

@@ -4,7 +4,7 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DropInfer — Zero-Config Rust Model Host & Fine-Tuning Studio</title>
+  <title>DropInfer — Instant Zero-Config Rust Model Host</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -23,18 +23,18 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg); color: var(--text); line-height: 1.5;
     }
-    .wrap { max-width: 1160px; margin: 0 auto; padding: 24px 16px 56px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px;
+      gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px;
     }
-    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; }
     .tag {
       background: rgba(56,189,248,0.14); color: var(--accent);
       border: 1px solid rgba(56,189,248,0.35); padding: 4px 10px;
       border-radius: 999px; font-size: 0.78rem; font-weight: 600;
     }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
     @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: var(--panel); border: 1px solid var(--border);
@@ -42,15 +42,15 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
     }
     .card h2 { margin: 0 0 12px; font-size: 1rem; color: #f8fafc; }
     .dropzone {
-      border: 2px dashed var(--border); border-radius: 12px; padding: 24px 16px;
+      border: 2px dashed var(--border); border-radius: 12px; padding: 22px 16px;
       text-align: center; cursor: pointer; transition: 0.18s ease;
       background: rgba(15, 23, 42, 0.45);
     }
     .dropzone.active { border-color: var(--accent); background: rgba(56,189,248,0.08); }
     .btn {
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #06101c; border: none; border-radius: 8px; padding: 9px 14px;
-      font-weight: 700; cursor: pointer; font-size: 0.86rem;
+      color: #06101c; border: none; border-radius: 8px; padding: 8px 14px;
+      font-weight: 700; cursor: pointer; font-size: 0.85rem;
     }
     .btn-ok {
       background: rgba(52,211,153,0.18); color: var(--ok);
@@ -63,7 +63,7 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
     }
     progress { width: 100%; height: 8px; margin-top: 10px; display: none; }
     .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px; font-size: 0.88rem; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
     .badge { padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
@@ -76,49 +76,73 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       white-space: pre-wrap; margin-bottom: 10px;
     }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input[type="text"], textarea {
+    select, input[type="text"] {
       background: #090d14; color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 9px 11px; font-size: 0.86rem;
+      border-radius: 8px; padding: 8px 11px; font-size: 0.85rem;
     }
-    input[type="text"], textarea { flex: 1; }
+    input[type="text"] { flex: 1; min-width: 140px; }
     .tok-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
     .tok-chip {
       padding: 3px 7px; border-radius: 6px; font-family: monospace; font-size: 0.8rem;
       border: 1px solid var(--border); background: rgba(56,189,248,0.09);
     }
     code { color: var(--accent); }
+    #globalOverlay {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: rgba(11, 15, 23, 0.86); border: 4px dashed var(--accent);
+      align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700;
+      color: var(--accent); pointer-events: none;
+    }
+    #toast {
+      position: fixed; right: 18px; bottom: 18px; z-index: 1000;
+      background: #162235; border: 1px solid var(--accent); color: var(--text);
+      padding: 10px 14px; border-radius: 10px; display: none; font-size: 0.86rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
   </style>
 </head>
 <body>
+  <div id="globalOverlay">Drop models (.gguf / .safetensors) or datasets (.jsonl / .csv) anywhere!</div>
+  <div id="toast"></div>
+
   <div class="wrap">
     <header>
       <div>
         <h1>DropInfer</h1>
-        <div class="muted">Zero-Config Rust Model Host &bull; Tokenization &bull; Drag-and-Drop Fine-Tuning</div>
+        <div class="muted">Zero-Config Rust Model Host &bull; Instant OpenAI Inference &bull; Drag-and-Drop Fine-Tuning</div>
       </div>
       <div class="row">
-        <span class="tag">Rust Control Plane</span>
-        <span class="tag">GGUF + Safetensors + VLM</span>
-        <span class="tag">LoRA / QLoRA Studio</span>
+        <span class="tag">Single-Binary Rust</span>
+        <span class="tag">Auto-Tune VRAM &amp; KV</span>
+        <span class="tag">Drop Anywhere</span>
       </div>
     </header>
 
     <div class="grid">
       <div class="card" style="margin-bottom:0;">
-        <h2>1. Drag &amp; Drop Model Weight File</h2>
+        <h2>1. Drag &amp; Drop or Download Model</h2>
         <div id="dropzone" class="dropzone">
-          <div style="font-weight:600; margin-bottom:6px;">Drop <code>.gguf</code> or <code>.safetensors</code> here</div>
-          <div class="muted" style="margin-bottom:12px;">Or place files directly inside your watched <code>models/</code> directory</div>
-          <input id="fileInput" type="file" accept=".gguf,.safetensors" style="display:none" />
-          <button class="btn" type="button" onclick="document.getElementById('fileInput').click()">Choose Model File</button>
+          <div style="font-weight:600; margin-bottom:4px;">Drop <code>.gguf</code>, <code>.safetensors</code> (+ <code>config.json</code> / <code>tokenizer.json</code>) anywhere</div>
+          <div class="muted" style="margin-bottom:10px;">Supports multi-file bundles or dropping directly into <code>models/</code></div>
+          <input id="fileInput" type="file" multiple accept=".gguf,.safetensors,.json" style="display:none" />
+          <button class="btn" type="button" onclick="document.getElementById('fileInput').click()">Choose Model Files</button>
           <progress id="uploadBar" value="0" max="100"></progress>
           <div id="uploadStatus" class="muted" style="margin-top:8px;"></div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <input id="pullUrl" type="text" placeholder="Or paste direct HuggingFace .gguf / .safetensors URL..." />
+          <button class="btn" type="button" onclick="pullModelUrl()">Download &amp; Host</button>
         </div>
       </div>
 
       <div class="card" style="margin-bottom:0;">
-        <h2>2. Host Hardware Profile</h2>
-        <div id="hwBox" class="kv"><span class="muted">Probing...</span></div>
+        <h2>2. Host Hardware &amp; Instant API Snippet</h2>
+        <div id="hwBox" class="kv" style="margin-bottom:12px;"><span class="muted">Probing...</span></div>
+        <div class="muted" style="margin-bottom:6px;">Ready-to-use OpenAI endpoint:</div>
+        <div class="row">
+          <code id="curlPreview" style="flex:1; background:#090d14; padding:8px; border-radius:8px; border:1px solid var(--border); font-size:0.78rem; overflow-x:auto;"></code>
+          <button class="btn-ok" type="button" onclick="copyCurl()">Copy curl</button>
+        </div>
       </div>
     </div>
 
@@ -138,7 +162,7 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
             </tr>
           </thead>
           <tbody id="modelsBody">
-            <tr><td colspan="7" class="muted">No models loaded yet. Drop a file above to begin.</td></tr>
+            <tr><td colspan="7" class="muted">No models loaded yet. Drop or download a model above.</td></tr>
           </tbody>
         </table>
       </div>
@@ -148,8 +172,8 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       <div class="card" style="margin-bottom:0;">
         <h2>4. Streaming Chat Playground (<code>/v1/chat/completions</code>)</h2>
         <div class="row" style="margin-bottom:10px;">
-          <select id="modelSelect"></select>
-          <input id="promptInput" type="text" placeholder="Ask something..." value="Hello! Summarize your auto-configured runtime." />
+          <select id="modelSelect" onchange="updateCurl()"></select>
+          <input id="promptInput" type="text" placeholder="Ask something and press Enter..." value="Hello! Summarize your auto-configured runtime." onkeydown="if(event.key==='Enter')sendChat()" />
           <button class="btn" type="button" onclick="sendChat()">Stream</button>
         </div>
         <div id="chatBox" class="chat-box">Waiting for prompt...</div>
@@ -158,7 +182,7 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       <div class="card" style="margin-bottom:0;">
         <h2>5. Easy Tokenization Playground (<code>/v1/tokenize</code>)</h2>
         <div class="row" style="margin-bottom:8px;">
-          <input id="tokInput" type="text" placeholder="Enter text to tokenize..." value="DropInfer runs zero-config Rust inference!" />
+          <input id="tokInput" type="text" placeholder="Enter text and press Enter..." value="DropInfer runs zero-config Rust inference!" onkeydown="if(event.key==='Enter')runTokenize()" />
           <button class="btn" type="button" onclick="runTokenize()">Tokenize</button>
         </div>
         <div id="tokMeta" class="muted">Select a model and click Tokenize.</div>
@@ -216,6 +240,26 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       return (b / Math.pow(1024, i)).toFixed(2) + ' ' + u[i];
     };
 
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+    }
+
+    function updateCurl() {
+      const m = document.getElementById('modelSelect').value || 'your-model';
+      const origin = window.location.origin;
+      document.getElementById('curlPreview').textContent =
+        `curl ${origin}/v1/chat/completions -H "Content-Type: application/json" -d '{"model":"${m}","messages":[{"role":"user","content":"Hello"}]}'`;
+    }
+
+    function copyCurl() {
+      navigator.clipboard?.writeText(document.getElementById('curlPreview').textContent);
+      showToast('Copied OpenAI curl command!');
+    }
+
     async function loadHardware() {
       const res = await fetch('/api/hardware');
       const hw = await res.json();
@@ -230,19 +274,20 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       `;
     }
 
-    async function loadModels() {
+    async function loadModels(selectId) {
       const res = await fetch('/api/models');
       const models = await res.json();
       const tbody = document.getElementById('modelsBody');
       const sel = document.getElementById('modelSelect');
       const ftSel = document.getElementById('ftModelSelect');
-      const prev = sel.value;
-      const ftPrev = ftSel.value;
+      const prev = selectId || sel.value;
+      const ftPrev = selectId || ftSel.value;
 
       if (!models.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="muted">No models loaded yet. Drop a file above to begin.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="muted">No models loaded yet. Drop or download a model above.</td></tr>';
         sel.innerHTML = '<option value="">No models ready</option>';
         ftSel.innerHTML = '<option value="">No base models</option>';
+        updateCurl();
         return;
       }
 
@@ -267,13 +312,14 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       ftSel.innerHTML = opts;
       if (prev && models.some(m => m.id === prev)) sel.value = prev;
       if (ftPrev && models.some(m => m.id === ftPrev)) ftSel.value = ftPrev;
+      updateCurl();
     }
 
-    async function loadDatasets() {
+    async function loadDatasets(selectId) {
       const res = await fetch('/api/datasets');
       const list = await res.json();
       const sel = document.getElementById('ftDatasetSelect');
-      const prev = sel.value;
+      const prev = selectId || sel.value;
       if (!list.length) {
         sel.innerHTML = '<option value="">No datasets uploaded</option>';
         return;
@@ -311,16 +357,17 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
     async function unloadModel(id) {
       await fetch(`/api/models/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await loadModels();
+      showToast(`Unloaded ${id}`);
     }
 
-    function uploadFile(file) {
+    function uploadFiles(files) {
       const bar = document.getElementById('uploadBar');
       const status = document.getElementById('uploadStatus');
       bar.style.display = 'block';
       bar.value = 0;
-      status.textContent = `Uploading ${file.name}...`;
+      status.textContent = `Uploading ${files.length} file(s)...`;
       const form = new FormData();
-      form.append('file', file);
+      for (const f of files) form.append('file', f);
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/models/upload');
       xhr.upload.onprogress = (e) => {
@@ -330,13 +377,36 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
         bar.style.display = 'none';
         if (xhr.status >= 200 && xhr.status < 300) {
           const rec = JSON.parse(xhr.responseText);
-          status.textContent = `Ready: ${rec.id} (${rec.plan.fit_verdict})`;
-          await loadModels();
+          const id = rec.id || rec.uploaded?.[0]?.id;
+          status.textContent = id ? `Ready: ${id}` : 'Companion config saved.';
+          showToast(id ? `Model ready: ${id}` : 'Companion files saved!');
+          await loadModels(id);
         } else {
           status.textContent = `Upload failed (${xhr.status}): ${xhr.responseText}`;
         }
       };
       xhr.send(form);
+    }
+
+    async function pullModelUrl() {
+      const url = document.getElementById('pullUrl').value.trim();
+      if (!url) return;
+      const status = document.getElementById('uploadStatus');
+      status.textContent = `Downloading & auto-configuring from URL...`;
+      showToast('Downloading model...');
+      const res = await fetch('/api/models/pull', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        status.textContent = `Ready: ${data.id} (${data.plan.fit_verdict})`;
+        showToast(`Downloaded & ready: ${data.id}`);
+        await loadModels(data.id);
+      } else {
+        status.textContent = `Pull failed: ${data.error}`;
+      }
     }
 
     async function uploadDataset(file) {
@@ -350,7 +420,9 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       const data = await res.json();
       if (res.ok) {
         status.textContent = `Loaded '${data.id}': schema=${data.schema}, rows=${data.valid_rows}, p95=${data.p95_tokens} tokens`;
-        await loadDatasets();
+        showToast(`Dataset ready: ${data.id}`);
+        await loadDatasets(data.id);
+        await previewFtPlan();
       } else {
         status.textContent = `Dataset error: ${data.error}`;
       }
@@ -382,12 +454,15 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model_id, dataset_id, output_name })
       });
+      showToast('Fine-tuning started!');
       await loadFinetuneJobs();
     }
 
     async function deployFt(jobId) {
-      await fetch(`/api/finetune/jobs/${encodeURIComponent(jobId)}/deploy`, { method: 'POST' });
-      await loadModels();
+      const res = await fetch(`/api/finetune/jobs/${encodeURIComponent(jobId)}/deploy`, { method: 'POST' });
+      const rec = await res.json();
+      showToast(`Deployed fine-tuned model: ${rec.id}`);
+      await loadModels(rec.id);
       await loadFinetuneJobs();
     }
 
@@ -444,23 +519,38 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
       }
     }
 
-    const dz = document.getElementById('dropzone');
-    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('active'); });
-    dz.addEventListener('dragleave', () => dz.classList.remove('active'));
-    dz.addEventListener('drop', (e) => {
-      e.preventDefault(); dz.classList.remove('active');
-      if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+    function handleDroppedFiles(fileList) {
+      const files = Array.from(fileList);
+      if (!files.length) return;
+      const datasetExts = ['.jsonl', '.ndjson', '.csv', '.txt'];
+      const dsFiles = files.filter(f => datasetExts.some(ext => f.name.toLowerCase().endsWith(ext)));
+      const modelFiles = files.filter(f => !dsFiles.includes(f));
+      if (modelFiles.length) uploadFiles(modelFiles);
+      for (const df of dsFiles) uploadDataset(df);
+    }
+
+    // Full-window drag-and-drop
+    let dragCounter = 0;
+    const overlay = document.getElementById('globalOverlay');
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      overlay.style.display = 'flex';
     });
-    document.getElementById('fileInput').addEventListener('change', (e) => {
-      if (e.target.files.length) uploadFile(e.target.files[0]);
+    window.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) overlay.style.display = 'none';
+    });
+    window.addEventListener('dragover', (e) => { e.preventDefault(); });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      overlay.style.display = 'none';
+      if (e.dataTransfer?.files?.length) handleDroppedFiles(e.dataTransfer.files);
     });
 
-    const dsDz = document.getElementById('dsDropzone');
-    dsDz.addEventListener('dragover', (e) => { e.preventDefault(); dsDz.classList.add('active'); });
-    dsDz.addEventListener('dragleave', () => dsDz.classList.remove('active'));
-    dsDz.addEventListener('drop', (e) => {
-      e.preventDefault(); dsDz.classList.remove('active');
-      if (e.dataTransfer.files.length) uploadDataset(e.dataTransfer.files[0]);
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      if (e.target.files.length) uploadFiles(Array.from(e.target.files));
     });
     document.getElementById('dsInput').addEventListener('change', (e) => {
       if (e.target.files.length) uploadDataset(e.target.files[0]);
@@ -470,6 +560,7 @@ pub const CONSOLE_HTML: &str = r#"<!DOCTYPE html>
     loadModels();
     loadDatasets();
     loadFinetuneJobs();
+    updateCurl();
     setInterval(() => { loadModels(); loadDatasets(); loadFinetuneJobs(); }, 2500);
   </script>
 </body>

@@ -15,11 +15,14 @@ Drop a `.gguf` or `.safetensors` model into the web console or watched `models/`
 # Run full workspace unit + integration tests
 cargo test --workspace
 
+# Start immediately with zero arguments (http://127.0.0.1:8080, watches ./models & ./datasets)
+cargo run --release --bin dropinfer
+
+# Or customize port/directories
+cargo run --release --bin dropinfer -- serve --models-dir ./models --port 8080
+
 # Inspect a GGUF or Safetensors file and view its AutoConfigPlan
 cargo run --bin dropinfer -- inspect path/to/model.gguf
-
-# Start the zero-config server + Drag-and-Drop Web Console (http://127.0.0.1:8080)
-cargo run --bin dropinfer -- serve --models-dir ./models --port 8080
 
 # Benchmark load + streaming inference latency
 cargo run --bin dropinfer -- bench path/to/model.gguf --tokens 64
