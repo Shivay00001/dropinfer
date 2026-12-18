@@ -1,0 +1,25 @@
+DropInfer Commercial Enterprise License
+======================================
+
+Copyright (c) 2026 DropInfer Contributors / Licensor. All Rights Reserved.
+
+1. Commercial Grant
+   Upon execution of a valid Commercial Subscription or Enterprise Agreement
+   with the Licensor, Licensor grants Customer a non-exclusive, worldwide,
+   license during the subscription term to deploy, modify, white-label, and
+   redistribute DropInfer in proprietary products and managed SaaS/cloud
+   environments without Apache-2.0 source attribution notice requirements.
+
+2. Enterprise Warranties & Support
+   Enterprise licensees receive SLA-backed engineering support, custom CUDA /
+   Metal / Vulkan kernel tuning, security advisories, and optional indemnification
+   as specified in the executed Order Form.
+
+3. Restrictions
+   Absent a separate written agreement, Licensee may not remove Licensor
+   copyright notices from source distributions or imply endorsement by
+   Licensor.
+
+4. Governing Law & Contact
+   For commercial enterprise licensing inquiries, execute a written Order Form
+   with the repository owner.

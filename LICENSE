@@ -1,0 +1,17 @@
+DropInfer Dual License
+======================
+
+DropInfer is dual-licensed under your choice of either:
+
+1. Apache License, Version 2.0 (see LICENSE-APACHE)
+   Suitable for open-source usage, internal evaluation, and permissive commercial
+   integration under standard Apache-2.0 terms.
+
+2. DropInfer Commercial Enterprise License (see LICENSE-COMMERCIAL)
+   Required when deploying DropInfer under proprietary enterprise support SLAs,
+   white-label redistribution without Apache-2.0 attribution/notice obligations,
+   or custom enterprise licensing agreements.
+
+Unless you have executed a separate DropInfer Commercial Enterprise License
+agreement, your use, modification, and distribution of this software is governed
+by the Apache License, Version 2.0.

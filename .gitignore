@@ -1,0 +1,13 @@
+target/
+Cargo.lock
+models/*.gguf
+models/*.safetensors
+models/*.part
+models/*.tmp
+datasets/*.jsonl
+datasets/*.json
+datasets/*.csv
+datasets/*.part
+adapters/*.json
+adapters/*.bin
+.DS_Store

@@ -1,0 +1,25 @@
+[package]
+name = "dropinfer-server"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[[bin]]
+name = "dropinfer"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+clap.workspace = true
+dropinfer-core = { path = "../dropinfer-core" }
+dropinfer-engine = { path = "../dropinfer-engine" }
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
